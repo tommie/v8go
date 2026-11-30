@@ -119,7 +119,9 @@ func WithResourceConstraints(initialHeapSizeInBytes, maxHeapSizeInBytes uint64) 
 
 // WithArrayBufferBudget caps the total bytes of live ArrayBuffer and
 // TypedArray backing stores in the isolate. Allocations that would go past
-// the budget fail with a catchable RangeError. Zero means no budget.
+// the budget fail with a catchable RangeError, after V8 has tried collecting
+// garbage to make room. Zero means no budget. Buffers of 64 bytes or less are
+// always allowed, so use can go slightly over the budget.
 //
 // Backing stores live outside the V8 heap, so the heap limit from
 // WithResourceConstraints does not bound them: without a budget, a script can

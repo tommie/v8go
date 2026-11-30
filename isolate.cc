@@ -114,19 +114,26 @@ class BudgetedArrayBufferAllocator : public ArrayBuffer::Allocator {
     }
   }
 
-  // V8 checks this before allocating, so oversized requests fail up front.
+  // V8 rejects requests above this without allocating. It is the whole
+  // budget, not what is left: when Allocate refuses instead, V8 collects
+  // garbage and retries, so buffers that are already garbage do not count.
   size_t MaxAllocationSize() const override {
-    size_t remaining = budget_ - used_.load(std::memory_order_relaxed);
-    return std::min(remaining, inner_->MaxAllocationSize());
+    return std::min(std::max(budget_, kAlwaysAllowedBytes),
+                    inner_->MaxAllocationSize());
   }
 
  private:
-  // Adds length to used_, unless that would go over budget. used_ therefore
-  // never exceeds budget_.
+  // Requests this small always succeed, even past the budget. V8 keeps
+  // TypedArrays this small on its own heap (--typed-array-max-size-in-heap),
+  // and aborts the process if allocating one's buffer later fails.
+  static constexpr size_t kAlwaysAllowedBytes = 64;
+
+  // Adds length to used_, unless that would go over budget.
   bool Reserve(size_t length) {
     size_t used = used_.load(std::memory_order_relaxed);
     do {
-      if (length > budget_ - used) {
+      bool over_budget = length > budget_ || used > budget_ - length;
+      if (over_budget && length > kAlwaysAllowedBytes) {
         return false;
       }
     } while (!used_.compare_exchange_weak(used, used + length,

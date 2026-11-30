@@ -633,17 +633,22 @@ func TestArrayBufferBudgetCountsAllLiveBuffers(t *testing.T) {
 	runRangeError(t, ctx, `globalThis.a = new ArrayBuffer(6 * 1024 * 1024); new ArrayBuffer(6 * 1024 * 1024)`)
 }
 
-func TestArrayBufferBudgetIsReturnedByGarbageCollection(t *testing.T) {
+func TestArrayBufferBudgetDoesNotCountGarbageBuffers(t *testing.T) {
 	t.Parallel()
 	ctx := newBudgetContext(t, v8.WithResourceConstraints(0, 64*mib))
 
-	runInteger(t, ctx, `globalThis.a = new ArrayBuffer(6 * 1024 * 1024); a.byteLength`, 6*mib)
-	if _, err := ctx.RunScript(`globalThis.a = null`, "budget.js"); err != nil {
-		t.Fatalf("RunScript error: %v", err)
-	}
-	ctx.Isolate().LowMemoryNotification()
+	// Each buffer is garbage once the next is created; together they are
+	// well over the budget.
+	runInteger(t, ctx, `for (let i = 0; i < 20; i++) new ArrayBuffer(6 * 1024 * 1024); 1`, 1)
+}
 
-	runInteger(t, ctx, `new ArrayBuffer(6 * 1024 * 1024).byteLength`, 6*mib)
+func TestArrayBufferBudgetAllowsSmallTypedArrayBufferWhenFull(t *testing.T) {
+	t.Parallel()
+	ctx := newBudgetContext(t, v8.WithResourceConstraints(0, 64*mib))
+
+	// V8 keeps a 16-byte TypedArray on its heap and allocates its buffer
+	// only when asked for; failing that allocation would abort the process.
+	runInteger(t, ctx, `globalThis.a = new ArrayBuffer(8 * 1024 * 1024); new Uint8Array(16).buffer.byteLength`, 16)
 }
 
 func TestArrayBufferBudgetLeavesIsolateUsableAfterRejection(t *testing.T) {
