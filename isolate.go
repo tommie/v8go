@@ -91,6 +91,7 @@ type IsolateOption func(*isolateConfig)
 type isolateConfig struct {
 	resourceConstraints *resourceConstraints
 	exceptionMessages   bool
+	arrayBufferBudget   uint64
 }
 
 // WithExceptionMessages makes errors from JavaScript exceptions include
@@ -116,6 +117,25 @@ func WithResourceConstraints(initialHeapSizeInBytes, maxHeapSizeInBytes uint64) 
 	}
 }
 
+// WithArrayBufferBudget caps the total bytes of live ArrayBuffer/TypedArray
+// backing stores per isolate.
+//
+// Backing stores are allocated outside the V8 heap, so they bypass the heap
+// limit set by WithResourceConstraints entirely: without a budget, code can
+// allocate gigabytes of typed arrays no matter how small the heap limit is.
+// With a budget, allocations past it fail with a catchable RangeError
+// ("Invalid array buffer length", "Array buffer allocation failed").
+//
+// The budget tracks allocations routed through the isolate's allocator, and
+// is best-effort: backing stores created through other APIs are not counted.
+// The allocator wraps the default one, so backing stores remain inside the
+// V8 sandbox address space where that is enabled.
+func WithArrayBufferBudget(bytes uint64) IsolateOption {
+	return func(config *isolateConfig) {
+		config.arrayBufferBudget = bytes
+	}
+}
+
 // NewIsolate creates a new V8 isolate with the provided options.
 // Only one thread may access a given isolate at a time, but different
 // threads may access different isolates simultaneously.
@@ -136,6 +156,7 @@ func NewIsolate(opts ...IsolateOption) *Isolate {
 		cConstraints = &C.IsolateConstraints{
 			initial_heap_size_in_bytes: C.size_t(config.resourceConstraints.InitialHeapSizeInBytes),
 			maximum_heap_size_in_bytes: C.size_t(config.resourceConstraints.MaxHeapSizeInBytes),
+			array_buffer_budget_bytes:  C.size_t(config.arrayBufferBudget),
 		}
 	}
 

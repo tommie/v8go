@@ -5,6 +5,8 @@
 #include "deps/include/v8-profiler.h"
 #include "deps/include/v8-promise.h"
 
+#include <atomic>
+
 #include "_cgo_export.h"
 #include "context.h"
 #include "isolate.h"
@@ -46,6 +48,11 @@ struct IsolateState {
 
   // Whether errors include a serialized exception message.
   bool exception_messages = false;
+
+  // The isolate's budgeted ArrayBuffer allocator, when configured. Owned
+  // here and freed after the isolate is disposed, so backing stores free
+  // through it first.
+  ArrayBuffer::Allocator* array_buffer_allocator = nullptr;
 };
 
 #define ISOLATE_STATE_SLOT 1
@@ -65,6 +72,70 @@ void Init() {
   default_allocator = ArrayBuffer::Allocator::NewDefaultAllocator();
   return;
 }
+
+// Per-isolate ArrayBuffer allocator with a total outstanding-byte budget,
+// wrapping the default allocator so backing stores stay inside the V8 sandbox
+// address space. (V8's sandbox requires ArrayBuffer backing stores to be
+// allocated inside the sandbox; a plain malloc-based allocator trips a fatal
+// check.)
+//
+// Allocation requests past the budget fail. V8 surfaces that as a catchable
+// RangeError, so the budget bounds memory that otherwise escapes the isolate's
+// heap limit entirely: backing stores are not part of the V8 heap.
+class BudgetedArrayBufferAllocator : public ArrayBuffer::Allocator {
+ public:
+  explicit BudgetedArrayBufferAllocator(size_t budget)
+      : inner_(ArrayBuffer::Allocator::NewDefaultAllocator()),
+        budget_(budget) {}
+
+  ~BudgetedArrayBufferAllocator() override { delete inner_; }
+
+  void* Allocate(size_t length) override {
+    if (!HasBudget(length)) {
+      return nullptr;
+    }
+    void* data = inner_->Allocate(length);
+    if (data != nullptr) {
+      outstanding_.fetch_add(length, std::memory_order_relaxed);
+    }
+    return data;
+  }
+
+  void* AllocateUninitialized(size_t length) override {
+    if (!HasBudget(length)) {
+      return nullptr;
+    }
+    void* data = inner_->AllocateUninitialized(length);
+    if (data != nullptr) {
+      outstanding_.fetch_add(length, std::memory_order_relaxed);
+    }
+    return data;
+  }
+
+  void Free(void* data, size_t length) override {
+    if (data != nullptr) {
+      outstanding_.fetch_sub(length, std::memory_order_relaxed);
+    }
+    inner_->Free(data, length);
+  }
+
+  size_t MaxAllocationSize() const override {
+    size_t used = outstanding_.load(std::memory_order_relaxed);
+    size_t room = used >= budget_ ? 0 : budget_ - used;
+    size_t inner = inner_->MaxAllocationSize();
+    return room < inner ? room : inner;
+  }
+
+ private:
+  bool HasBudget(size_t length) const {
+    size_t used = outstanding_.load(std::memory_order_relaxed);
+    return length <= budget_ && length <= budget_ - used;
+  }
+
+  ArrayBuffer::Allocator* const inner_;
+  const size_t budget_;
+  std::atomic<size_t> outstanding_{0};
+};
 
 size_t NearMemoryLimitCallback(void* data,
                                size_t current_heap_limit,
@@ -88,6 +159,10 @@ IsolatePtr NewIsolate(IsolateConstraintsPtr constraints) {
     rc.ConfigureDefaultsFromHeapSize(constraints->initial_heap_size_in_bytes,
                                      constraints->maximum_heap_size_in_bytes);
     params.constraints = rc;
+    if (constraints->array_buffer_budget_bytes > 0) {
+      params.array_buffer_allocator = new BudgetedArrayBufferAllocator(
+          constraints->array_buffer_budget_bytes);
+    }
   }
 
   Isolate* iso = Isolate::New(params);
@@ -99,7 +174,11 @@ IsolatePtr NewIsolate(IsolateConstraintsPtr constraints) {
 
   // Try to catch the OOM condition and stop execution before killing the
   // process
-  iso->SetData(ISOLATE_STATE_SLOT, new IsolateState);
+  auto state = new IsolateState;
+  if (params.array_buffer_allocator != default_allocator) {
+    state->array_buffer_allocator = params.array_buffer_allocator;
+  }
+  iso->SetData(ISOLATE_STATE_SLOT, state);
   iso->AddNearHeapLimitCallback(NearMemoryLimitCallback, iso);
   // The callback raises the heap limit, so the isolate can be reused
   // after the termination. Without this, the raised limit is kept, and
@@ -129,6 +208,9 @@ void IsolateDispose(IsolatePtr iso) {
   auto state = static_cast<IsolateState*>(iso->GetData(ISOLATE_STATE_SLOT));
 
   iso->Dispose();
+  // The allocator must outlive the isolate: disposing frees the remaining
+  // backing stores through it.
+  delete state->array_buffer_allocator;
   delete state;
 }
 

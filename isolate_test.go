@@ -569,3 +569,94 @@ func TestNewIsolateWithConstraints(t *testing.T) {
 		t.Fatalf("Memory test completed unexpectedly: %v", val)
 	}
 }
+
+func TestIsolateArrayBufferBudgetEnforced(t *testing.T) {
+	t.Parallel()
+
+	iso := v8.NewIsolate(v8.WithResourceConstraints(0, 64<<20), v8.WithArrayBufferBudget(8<<20))
+	defer iso.Dispose()
+	ctx := v8.NewContext(iso)
+	defer ctx.Close()
+
+	// An allocation past the budget fails with a catchable RangeError, both
+	// when asked for directly and through V8's pre-flight size check.
+	_, err := ctx.RunScript(`new ArrayBuffer(16 * 1024 * 1024)`, "too-big.js")
+	if err == nil {
+		t.Fatalf("RunScript error: got nil, want a RangeError past the budget")
+	}
+	if !strings.Contains(err.Error(), "RangeError") {
+		t.Errorf("RunScript error: got %q, want a RangeError", err)
+	}
+
+	_, err = ctx.RunScript(`new Float64Array(2 * 1024 * 1024)`, "too-big-typed.js")
+	if err == nil || !strings.Contains(err.Error(), "RangeError") {
+		t.Errorf("RunScript error: got %v, want a RangeError past the budget", err)
+	}
+
+	// An allocation within the budget succeeds.
+	val, err := ctx.RunScript(`new ArrayBuffer(4 * 1024 * 1024).byteLength`, "within.js")
+	if err != nil {
+		t.Fatalf("RunScript error: %v", err)
+	}
+	if val.Integer() != 4*1024*1024 {
+		t.Errorf("RunScript: got %v, want the requested byte length", val)
+	}
+
+	// Freeing via garbage collection returns budget room. Reclaim the
+	// reference, then force a full collection.
+	_, err = ctx.RunScript(`globalThis.buffer = new ArrayBuffer(4 * 1024 * 1024); globalThis.buffer = null`, "drop.js")
+	if err != nil {
+		t.Fatalf("RunScript error: %v", err)
+	}
+	iso.LowMemoryNotification()
+
+	val, err = ctx.RunScript(`new ArrayBuffer(4 * 1024 * 1024).byteLength`, "after-gc.js")
+	if err != nil {
+		t.Fatalf("RunScript after collection: %v", err)
+	}
+	if val.Integer() != 4*1024*1024 {
+		t.Errorf("RunScript after collection: got %v, want the requested byte length", val)
+	}
+}
+
+func TestIsolateArrayBufferBudgetZeroDisables(t *testing.T) {
+	t.Parallel()
+
+	iso := v8.NewIsolate(v8.WithResourceConstraints(0, 64<<20))
+	defer iso.Dispose()
+	ctx := v8.NewContext(iso)
+	defer ctx.Close()
+
+	// Without a budget, the default allocator stays unbounded.
+	val, err := ctx.RunScript(`new ArrayBuffer(64 * 1024 * 1024).byteLength`, "unbounded.js")
+	if err != nil {
+		t.Fatalf("RunScript error: %v", err)
+	}
+	if val.Integer() != 64*1024*1024 {
+		t.Errorf("RunScript: got %v, want the requested byte length", val)
+	}
+}
+
+func TestIsolateArrayBufferBudgetSurvivesExhaustion(t *testing.T) {
+	t.Parallel()
+
+	iso := v8.NewIsolate(v8.WithResourceConstraints(0, 64<<20), v8.WithArrayBufferBudget(4<<20))
+	defer iso.Dispose()
+	ctx := v8.NewContext(iso)
+	defer ctx.Close()
+
+	// Exhausting the budget must fail the allocation without leaving the
+	// isolate unable to run ordinary code.
+	_, err := ctx.RunScript(`new ArrayBuffer(8 * 1024 * 1024)`, "exhaust.js")
+	if err == nil || !strings.Contains(err.Error(), "RangeError") {
+		t.Errorf("RunScript error: got %v, want a RangeError", err)
+	}
+
+	val, err := ctx.RunScript("40 + 2", "after.js")
+	if err != nil {
+		t.Fatalf("RunScript after exhaustion: %v", err)
+	}
+	if val.Integer() != 42 {
+		t.Errorf("RunScript after exhaustion: got %v, want 42", val)
+	}
+}

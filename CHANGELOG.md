@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Add `WithArrayBufferBudget` to cap the total bytes of live ArrayBuffer/TypedArray backing stores per isolate. Backing stores live outside the V8 heap, so they bypass the heap limit entirely; allocations past the budget fail with a catchable RangeError.
+
 ### Changed
 - Auto-bumped V8 to 15.8.62.31.
 
