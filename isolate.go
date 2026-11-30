@@ -117,19 +117,16 @@ func WithResourceConstraints(initialHeapSizeInBytes, maxHeapSizeInBytes uint64) 
 	}
 }
 
-// WithArrayBufferBudget caps the total bytes of live ArrayBuffer/TypedArray
-// backing stores per isolate.
+// WithArrayBufferBudget caps the total bytes of live ArrayBuffer and
+// TypedArray backing stores in the isolate. Allocations that would go past
+// the budget fail with a catchable RangeError. Zero means no budget.
 //
-// Backing stores are allocated outside the V8 heap, so they bypass the heap
-// limit set by WithResourceConstraints entirely: without a budget, code can
-// allocate gigabytes of typed arrays no matter how small the heap limit is.
-// With a budget, allocations past it fail with a catchable RangeError
-// ("Invalid array buffer length", "Array buffer allocation failed").
+// Backing stores live outside the V8 heap, so the heap limit from
+// WithResourceConstraints does not bound them: without a budget, a script can
+// allocate gigabytes of typed arrays however small the heap limit is.
 //
-// The budget tracks allocations routed through the isolate's allocator, and
-// is best-effort: backing stores created through other APIs are not counted.
-// The allocator wraps the default one, so backing stores remain inside the
-// V8 sandbox address space where that is enabled.
+// Only backing stores V8 allocates for the isolate are counted; memory handed
+// to V8 from outside, such as externally owned backing stores, is not.
 func WithArrayBufferBudget(bytes uint64) IsolateOption {
 	return func(config *isolateConfig) {
 		config.arrayBufferBudget = bytes
@@ -156,12 +153,11 @@ func NewIsolate(opts ...IsolateOption) *Isolate {
 		cConstraints = &C.IsolateConstraints{
 			initial_heap_size_in_bytes: C.size_t(config.resourceConstraints.InitialHeapSizeInBytes),
 			maximum_heap_size_in_bytes: C.size_t(config.resourceConstraints.MaxHeapSizeInBytes),
-			array_buffer_budget_bytes:  C.size_t(config.arrayBufferBudget),
 		}
 	}
 
 	iso := &Isolate{
-		ptr: C.NewIsolate(cConstraints),
+		ptr: C.NewIsolate(cConstraints, C.size_t(config.arrayBufferBudget)),
 		cbs: make(map[int]FunctionCallbackWithError),
 	}
 	if config.exceptionMessages {

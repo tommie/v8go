@@ -50,16 +50,12 @@ typedef struct {
 typedef struct {
   size_t initial_heap_size_in_bytes;
   size_t maximum_heap_size_in_bytes;
-  // Total bytes of live ArrayBuffer/TypedArray backing stores the isolate's
-  // allocator may have outstanding. Backing stores live outside the V8 heap,
-  // so they bypass the heap limit; a non-zero budget caps them, with failed
-  // allocations surfacing as catchable RangeErrors. Zero keeps the default
-  // unbounded allocator.
-  size_t array_buffer_budget_bytes;
 } IsolateConstraints;
 typedef IsolateConstraints* IsolateConstraintsPtr;
 
-extern IsolatePtr NewIsolate(IsolateConstraintsPtr constraints);
+// A zero array_buffer_budget_bytes leaves ArrayBuffer allocation unbounded.
+extern IsolatePtr NewIsolate(IsolateConstraintsPtr constraints,
+                             size_t array_buffer_budget_bytes);
 extern void IsolatePerformMicrotaskCheckpoint(IsolatePtr ptr);
 extern void IsolateDispose(IsolatePtr ptr);
 extern void IsolateTerminateExecution(IsolatePtr ptr);
