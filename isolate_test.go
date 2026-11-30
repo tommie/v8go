@@ -10,9 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"os"
+	"os/exec"
 	"reflect"
 	"strings"
-	"sync"
 	"testing"
 
 	v8 "github.com/tommie/v8go"
@@ -571,48 +572,38 @@ func TestNewIsolateWithConstraints(t *testing.T) {
 	}
 }
 
-func TestNewIsolateWithFatalErrorHandlers(t *testing.T) {
+func TestOOMErrorHandlerRunsBeforeV8Aborts(t *testing.T) {
 	t.Parallel()
 
-	var mu sync.Mutex
-	var fatalCalls, oomCalls []string
+	// V8 aborts the process after the handler returns, so run the crash in
+	// a child process and look for the handler's output.
+	const childEnv = "V8GO_TEST_OOM_CHILD"
+	if os.Getenv(childEnv) == "1" {
+		crashWithHeapOOM()
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestOOMErrorHandlerRunsBeforeV8Aborts$")
+	cmd.Env = append(os.Environ(), childEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("child exited cleanly, want V8 to abort it:\n%s", out)
+	}
 
+	if want := "oom handler: Reached heap limit isHeapOOM=true"; !strings.Contains(string(out), want) {
+		t.Errorf("child output: want %q in:\n%s", want, out)
+	}
+}
+
+// crashWithHeapOOM leaves the heap far over its limit, so the next garbage
+// collection is a fatal heap OOM. See WithResourceConstraints.
+func crashWithHeapOOM() {
 	iso := v8.NewIsolate(
 		v8.WithResourceConstraints(0, 64<<20),
-		v8.WithFatalErrorHandler(func(location, message string) {
-			mu.Lock()
-			defer mu.Unlock()
-			fatalCalls = append(fatalCalls, location+"|"+message)
-		}),
 		v8.WithOOMErrorHandler(func(location string, isHeapOOM bool, detail string) {
-			mu.Lock()
-			defer mu.Unlock()
-			oomCalls = append(oomCalls, fmt.Sprintf("%s|%v|%s", location, isHeapOOM, detail))
+			fmt.Printf("oom handler: %s isHeapOOM=%v\n", location, isHeapOOM)
 		}),
 	)
-	defer iso.Dispose()
-
-	// The handlers must not interfere with ordinary evaluation: they only
-	// run on the fatal path, which a passing test process cannot reach
-	// (V8 ends the process after the callback returns), so the wiring is
-	// what is verified here.
 	ctx := v8.NewContext(iso)
-	defer ctx.Close()
-
-	val, err := ctx.RunScript("40 + 2", "handlers.js")
-	if err != nil {
-		t.Fatalf("RunScript error: %v", err)
-	}
-	if val.Integer() != 42 {
-		t.Errorf("RunScript: got %v, want 42", val)
-	}
-
-	mu.Lock()
-	defer mu.Unlock()
-	if len(fatalCalls) != 0 {
-		t.Errorf("fatal error handler called during ordinary evaluation: %v", fatalCalls)
-	}
-	if len(oomCalls) != 0 {
-		t.Errorf("OOM error handler called during ordinary evaluation: %v", oomCalls)
-	}
+	ctx.RunScript(`globalThis.s = "x".repeat(2**29 - 24); s[0]`, "flatten.js")
+	ctx.RunScript(`const b = []; for (let i = 0; i < 1e5; i++) b.push({i})`, "gc.js")
 }

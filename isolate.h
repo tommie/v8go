@@ -50,9 +50,6 @@ typedef struct {
 typedef struct {
   size_t initial_heap_size_in_bytes;
   size_t maximum_heap_size_in_bytes;
-  // cgo handles of the Go fatal and OOM error handlers, or 0.
-  uintptr_t fatal_error_handler;
-  uintptr_t oom_error_handler;
 } IsolateConstraints;
 typedef IsolateConstraints* IsolateConstraintsPtr;
 
@@ -66,6 +63,7 @@ extern IsolateHStatistics IsolationGetHeapStatistics(IsolatePtr ptr);
 extern void IsolateLowMemoryNotification(IsolatePtr ptr);
 
 // Sets whether errors include a serialized exception message.
+extern void IsolateSetErrorHandlers(IsolatePtr ptr, uintptr_t handlers);
 extern void IsolateSetExceptionMessages(IsolatePtr ptr, int enabled);
 extern int IsolateExceptionMessages(IsolatePtr ptr);
 

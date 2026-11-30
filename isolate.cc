@@ -47,9 +47,9 @@ struct IsolateState {
   // Whether errors include a serialized exception message.
   bool exception_messages = false;
 
-  // cgo handles of the Go fatal and OOM error handlers, or 0.
-  uintptr_t fatal_error_handler = 0;
-  uintptr_t oom_error_handler = 0;
+  // cgo handle of the Go fatal and OOM error handlers, or 0. Set by
+  // IsolateSetErrorHandlers.
+  uintptr_t error_handlers = 0;
 };
 
 #define ISOLATE_STATE_SLOT 1
@@ -83,45 +83,38 @@ size_t NearMemoryLimitCallback(void* data,
   return current_heap_limit * 2;
 }
 
-// Bridges a V8 fatal error to a per-isolate Go handler, if one is installed.
-// Runs on the fatal path; V8 aborts the process after the callback returns,
-// so the callback must not touch V8 state, and Go must not panic through cgo.
-void FatalErrorHandlerBridge(const char* location, const char* message) {
+// Returns the error handlers handle of the isolate entered on this thread, or
+// 0. V8 aborts the process after its fatal and OOM callbacks return, so these
+// callbacks only hand the details to Go for logging.
+uintptr_t CurrentErrorHandlers() {
   Isolate* iso = Isolate::TryGetCurrent();
   if (iso == nullptr) {
-    return;
+    return 0;
   }
   auto state = static_cast<IsolateState*>(iso->GetData(ISOLATE_STATE_SLOT));
-  if (state == nullptr || state->fatal_error_handler == 0) {
-    return;
-  }
-  goFatalError(state->fatal_error_handler, const_cast<char*>(location),
-               const_cast<char*>(message != nullptr ? message : ""));
+  return state == nullptr ? 0 : state->error_handlers;
 }
 
-// Bridges a V8 out-of-memory error to a per-isolate Go handler, if one is
-// installed. Same constraints as FatalErrorHandlerBridge: V8 aborts the
-// process after the callback returns.
-void OOMErrorHandlerBridge(const char* location, const OOMDetails& details) {
-  Isolate* iso = Isolate::TryGetCurrent();
-  if (iso == nullptr) {
-    return;
+void OnFatalError(const char* location, const char* message) {
+  if (uintptr_t handlers = CurrentErrorHandlers()) {
+    goFatalError(handlers, const_cast<char*>(location),
+                 const_cast<char*>(message != nullptr ? message : ""));
   }
-  auto state = static_cast<IsolateState*>(iso->GetData(ISOLATE_STATE_SLOT));
-  if (state == nullptr || state->oom_error_handler == 0) {
-    return;
+}
+
+void OnOOMError(const char* location, const OOMDetails& details) {
+  if (uintptr_t handlers = CurrentErrorHandlers()) {
+    goOOMError(
+        handlers, const_cast<char*>(location), details.is_heap_oom,
+        const_cast<char*>(details.detail != nullptr ? details.detail : ""));
   }
-  goOOMError(
-      state->oom_error_handler, const_cast<char*>(location),
-      details.is_heap_oom ? 1 : 0,
-      const_cast<char*>(details.detail != nullptr ? details.detail : ""));
 }
 
 IsolatePtr NewIsolate(IsolateConstraintsPtr constraints) {
   Isolate::CreateParams params;
   params.array_buffer_allocator = default_allocator;
-  params.fatal_error_callback = FatalErrorHandlerBridge;
-  params.oom_error_callback = OOMErrorHandlerBridge;
+  params.fatal_error_callback = OnFatalError;
+  params.oom_error_callback = OnOOMError;
 
   if (constraints != nullptr) {
     ResourceConstraints rc;
@@ -139,12 +132,7 @@ IsolatePtr NewIsolate(IsolateConstraintsPtr constraints) {
 
   // Try to catch the OOM condition and stop execution before killing the
   // process
-  auto state = new IsolateState;
-  if (constraints != nullptr) {
-    state->fatal_error_handler = constraints->fatal_error_handler;
-    state->oom_error_handler = constraints->oom_error_handler;
-  }
-  iso->SetData(ISOLATE_STATE_SLOT, state);
+  iso->SetData(ISOLATE_STATE_SLOT, new IsolateState);
   iso->AddNearHeapLimitCallback(NearMemoryLimitCallback, iso);
   // The callback raises the heap limit, so the isolate can be reused
   // after the termination. Without this, the raised limit is kept, and
@@ -175,6 +163,11 @@ void IsolateDispose(IsolatePtr iso) {
 
   iso->Dispose();
   delete state;
+}
+
+void IsolateSetErrorHandlers(IsolatePtr iso, uintptr_t handlers) {
+  auto state = static_cast<IsolateState*>(iso->GetData(ISOLATE_STATE_SLOT));
+  state->error_handlers = handlers;
 }
 
 void IsolateSetExceptionMessages(IsolatePtr iso, int enabled) {
