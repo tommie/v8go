@@ -125,8 +125,11 @@ func WithResourceConstraints(initialHeapSizeInBytes, maxHeapSizeInBytes uint64) 
 // WithResourceConstraints does not bound them: without a budget, a script can
 // allocate gigabytes of typed arrays however small the heap limit is.
 //
-// Only backing stores V8 allocates for the isolate are counted; memory handed
-// to V8 from outside, such as externally owned backing stores, is not.
+// The budget counts what V8 allocates through the isolate's ArrayBuffer
+// allocator, which covers ArrayBuffer, SharedArrayBuffer and TypedArray,
+// including resizable buffers. WebAssembly memory is reserved by V8 through
+// a separate path and is not counted: with an 8 MiB budget,
+// new WebAssembly.Memory({initial: 16384}) still gets 1 GiB.
 func WithArrayBufferBudget(bytes uint64) IsolateOption {
 	return func(config *isolateConfig) {
 		config.arrayBufferBudget = bytes
