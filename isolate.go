@@ -107,6 +107,26 @@ func WithExceptionMessages() IsolateOption {
 // When any isolate reaches its heap limit, v8go terminates the running
 // script instead of letting V8 end the process. The returned error then
 // matches ErrHeapLimitReached, and the isolate can be used again.
+//
+// The limit is enforced through V8's near-heap-limit callback, which fires
+// when the heap grows toward the limit during incremental allocation. It is
+// not a hard cap on every allocation:
+//
+//   - A single allocation large enough to hold its whole result can be
+//     admitted past the limit without the callback firing. Flattening a
+//     large lazily-built string behaves this way: `"x".repeat(n)` builds a
+//     cheap ConsString tree, and the first read flattens it in one
+//     allocation that succeeds at any size up to V8's maximum string length.
+//   - Engine work that runs to completion without reaching an interrupt
+//     point allocates freely until it finishes, since the termination
+//     signal only takes effect at such points.
+//   - ArrayBuffer and TypedArray backing stores are not part of the V8 heap
+//     at all, so the heap limit does not bound them.
+//
+// Embedders running untrusted code should therefore treat the heap limit as
+// a pressure signal for interruptible code rather than a cap on process
+// memory, and pair it with OS-level limits or post-run checks such as
+// GetHeapStatistics and LowMemoryNotification.
 func WithResourceConstraints(initialHeapSizeInBytes, maxHeapSizeInBytes uint64) IsolateOption {
 	return func(config *isolateConfig) {
 		config.resourceConstraints = &resourceConstraints{

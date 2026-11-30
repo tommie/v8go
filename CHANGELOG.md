@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Document the enforcement limits of `WithResourceConstraints`: the heap limit is a pressure signal for interruptible code, not a hard cap. Single allocations large enough to hold their whole result (e.g. flattening a large lazily-built string) can exceed it without the near-heap-limit callback firing, and ArrayBuffer backing stores are not part of the V8 heap at all.
 - Auto-bumped V8 to 15.8.62.31.
 
 ## [v0.44.0] - 2026-11-12
