@@ -91,6 +91,7 @@ type IsolateOption func(*isolateConfig)
 type isolateConfig struct {
 	resourceConstraints *resourceConstraints
 	exceptionMessages   bool
+	arrayBufferBudget   uint64
 }
 
 // WithExceptionMessages makes errors from JavaScript exceptions include
@@ -113,6 +114,27 @@ func WithResourceConstraints(initialHeapSizeInBytes, maxHeapSizeInBytes uint64) 
 			InitialHeapSizeInBytes: initialHeapSizeInBytes,
 			MaxHeapSizeInBytes:     maxHeapSizeInBytes,
 		}
+	}
+}
+
+// WithArrayBufferBudget caps the total bytes of live ArrayBuffer and
+// TypedArray backing stores in the isolate. Allocations that would go past
+// the budget fail with a catchable RangeError, after V8 has tried collecting
+// garbage to make room. Zero means no budget. Buffers of 64 bytes or less are
+// always allowed, so use can go slightly over the budget.
+//
+// Backing stores live outside the V8 heap, so the heap limit from
+// WithResourceConstraints does not bound them: without a budget, a script can
+// allocate gigabytes of typed arrays however small the heap limit is.
+//
+// The budget counts what V8 allocates through the isolate's ArrayBuffer
+// allocator, which covers ArrayBuffer, SharedArrayBuffer and TypedArray,
+// including resizable buffers. WebAssembly memory is reserved by V8 through
+// a separate path and is not counted: with an 8 MiB budget,
+// new WebAssembly.Memory({initial: 16384}) still gets 1 GiB.
+func WithArrayBufferBudget(bytes uint64) IsolateOption {
+	return func(config *isolateConfig) {
+		config.arrayBufferBudget = bytes
 	}
 }
 
@@ -140,7 +162,7 @@ func NewIsolate(opts ...IsolateOption) *Isolate {
 	}
 
 	iso := &Isolate{
-		ptr: C.NewIsolate(cConstraints),
+		ptr: C.NewIsolate(cConstraints, C.size_t(config.arrayBufferBudget)),
 		cbs: make(map[int]FunctionCallbackWithError),
 	}
 	if config.exceptionMessages {

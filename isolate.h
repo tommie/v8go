@@ -53,7 +53,9 @@ typedef struct {
 } IsolateConstraints;
 typedef IsolateConstraints* IsolateConstraintsPtr;
 
-extern IsolatePtr NewIsolate(IsolateConstraintsPtr constraints);
+// A zero array_buffer_budget_bytes leaves ArrayBuffer allocation unbounded.
+extern IsolatePtr NewIsolate(IsolateConstraintsPtr constraints,
+                             size_t array_buffer_budget_bytes);
 extern void IsolatePerformMicrotaskCheckpoint(IsolatePtr ptr);
 extern void IsolateDispose(IsolatePtr ptr);
 extern void IsolateTerminateExecution(IsolatePtr ptr);

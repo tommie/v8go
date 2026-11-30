@@ -5,6 +5,10 @@
 #include "deps/include/v8-profiler.h"
 #include "deps/include/v8-promise.h"
 
+#include <algorithm>
+#include <atomic>
+#include <memory>
+
 #include "_cgo_export.h"
 #include "context.h"
 #include "isolate.h"
@@ -46,6 +50,11 @@ struct IsolateState {
 
   // Whether errors include a serialized exception message.
   bool exception_messages = false;
+
+  // Set by WithArrayBufferBudget; otherwise the isolate uses
+  // default_allocator. Must outlive the isolate, which frees its remaining
+  // backing stores through it on Dispose.
+  std::unique_ptr<ArrayBuffer::Allocator> array_buffer_allocator;
 };
 
 #define ISOLATE_STATE_SLOT 1
@@ -66,6 +75,82 @@ void Init() {
   return;
 }
 
+// An ArrayBuffer allocator that fails allocations once the isolate's live
+// backing stores would exceed a byte budget. V8 turns a failed allocation into
+// a catchable RangeError.
+//
+// It wraps the default allocator rather than calling malloc, because with the
+// V8 sandbox enabled backing stores must live inside the sandbox address space.
+class BudgetedArrayBufferAllocator : public ArrayBuffer::Allocator {
+ public:
+  explicit BudgetedArrayBufferAllocator(size_t budget) : budget_(budget) {}
+
+  void* Allocate(size_t length) override {
+    if (!Reserve(length)) {
+      return nullptr;
+    }
+    void* data = inner_->Allocate(length);
+    if (data == nullptr) {
+      Release(length);
+    }
+    return data;
+  }
+
+  void* AllocateUninitialized(size_t length) override {
+    if (!Reserve(length)) {
+      return nullptr;
+    }
+    void* data = inner_->AllocateUninitialized(length);
+    if (data == nullptr) {
+      Release(length);
+    }
+    return data;
+  }
+
+  void Free(void* data, size_t length) override {
+    inner_->Free(data, length);
+    if (data != nullptr) {
+      Release(length);
+    }
+  }
+
+  // V8 rejects requests above this without allocating. It is the whole
+  // budget, not what is left: when Allocate refuses instead, V8 collects
+  // garbage and retries, so buffers that are already garbage do not count.
+  size_t MaxAllocationSize() const override {
+    return std::min(std::max(budget_, kAlwaysAllowedBytes),
+                    inner_->MaxAllocationSize());
+  }
+
+ private:
+  // Requests this small always succeed, even past the budget. V8 keeps
+  // TypedArrays this small on its own heap (--typed-array-max-size-in-heap),
+  // and aborts the process if allocating one's buffer later fails.
+  static constexpr size_t kAlwaysAllowedBytes = 64;
+
+  // Adds length to used_, unless that would go over budget.
+  bool Reserve(size_t length) {
+    size_t used = used_.load(std::memory_order_relaxed);
+    do {
+      bool over_budget = length > budget_ || used > budget_ - length;
+      if (over_budget && length > kAlwaysAllowedBytes) {
+        return false;
+      }
+    } while (!used_.compare_exchange_weak(used, used + length,
+                                          std::memory_order_relaxed));
+    return true;
+  }
+
+  void Release(size_t length) {
+    used_.fetch_sub(length, std::memory_order_relaxed);
+  }
+
+  const std::unique_ptr<ArrayBuffer::Allocator> inner_{
+      ArrayBuffer::Allocator::NewDefaultAllocator()};
+  const size_t budget_;
+  std::atomic<size_t> used_{0};
+};
+
 size_t NearMemoryLimitCallback(void* data,
                                size_t current_heap_limit,
                                size_t initial_heap_limit) {
@@ -79,9 +164,18 @@ size_t NearMemoryLimitCallback(void* data,
   return current_heap_limit * 2;
 }
 
-IsolatePtr NewIsolate(IsolateConstraintsPtr constraints) {
+IsolatePtr NewIsolate(IsolateConstraintsPtr constraints,
+                      size_t array_buffer_budget_bytes) {
+  auto state = new IsolateState;
+
   Isolate::CreateParams params;
   params.array_buffer_allocator = default_allocator;
+  if (array_buffer_budget_bytes > 0) {
+    state->array_buffer_allocator =
+        std::make_unique<BudgetedArrayBufferAllocator>(
+            array_buffer_budget_bytes);
+    params.array_buffer_allocator = state->array_buffer_allocator.get();
+  }
 
   if (constraints != nullptr) {
     ResourceConstraints rc;
@@ -99,7 +193,7 @@ IsolatePtr NewIsolate(IsolateConstraintsPtr constraints) {
 
   // Try to catch the OOM condition and stop execution before killing the
   // process
-  iso->SetData(ISOLATE_STATE_SLOT, new IsolateState);
+  iso->SetData(ISOLATE_STATE_SLOT, state);
   iso->AddNearHeapLimitCallback(NearMemoryLimitCallback, iso);
   // The callback raises the heap limit, so the isolate can be reused
   // after the termination. Without this, the raised limit is kept, and
