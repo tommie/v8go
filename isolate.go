@@ -124,9 +124,12 @@ func WithExceptionMessages() IsolateOption {
 //     so the limit does not cover it.
 //
 // For untrusted code, use the heap limit to stop runaway scripts, not as a
-// memory cap. Pair it with an OS-level memory limit or a separate process,
-// and after each run call LowMemoryNotification and check GetHeapStatistics,
-// disposing of the isolate if it is still over the limit.
+// memory cap. Once a single large allocation has started, neither the heap
+// limit nor TerminateExecution can stop it; only killing the process can. Run
+// untrusted code in a separate process whose memory is capped from outside
+// V8, such as by a cgroup limit or a watchdog that kills the process. After
+// each run, call LowMemoryNotification and check GetHeapStatistics, disposing
+// of the isolate if it is still over the limit.
 func WithResourceConstraints(initialHeapSizeInBytes, maxHeapSizeInBytes uint64) IsolateOption {
 	return func(config *isolateConfig) {
 		config.resourceConstraints = &resourceConstraints{
