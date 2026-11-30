@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Document that the `WithResourceConstraints` heap limit is not a hard cap: single builtin calls can allocate far past it, a heap left over the limit can end the process, and ArrayBuffer and WebAssembly memory is not covered.
 - Auto-bumped V8 to 15.8.62.31.
 
 ## [v0.44.0] - 2026-11-12
