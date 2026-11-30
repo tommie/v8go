@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Add `WithFatalErrorHandler` and `WithOOMErrorHandler` to observe unrecoverable V8 failures. V8 ends the process after the callback returns, so the handlers are for logging and metrics.
+
 ### Changed
 - Auto-bumped V8 to 15.8.62.31.
 

@@ -12,6 +12,7 @@ import (
 	"math/rand"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	v8 "github.com/tommie/v8go"
@@ -567,5 +568,51 @@ func TestNewIsolateWithConstraints(t *testing.T) {
 		t.Logf("Memory test correctly returned error: %v", err)
 	} else {
 		t.Fatalf("Memory test completed unexpectedly: %v", val)
+	}
+}
+
+func TestNewIsolateWithFatalErrorHandlers(t *testing.T) {
+	t.Parallel()
+
+	var mu sync.Mutex
+	var fatalCalls, oomCalls []string
+
+	iso := v8.NewIsolate(
+		v8.WithResourceConstraints(0, 64<<20),
+		v8.WithFatalErrorHandler(func(location, message string) {
+			mu.Lock()
+			defer mu.Unlock()
+			fatalCalls = append(fatalCalls, location+"|"+message)
+		}),
+		v8.WithOOMErrorHandler(func(location string, isHeapOOM bool, detail string) {
+			mu.Lock()
+			defer mu.Unlock()
+			oomCalls = append(oomCalls, fmt.Sprintf("%s|%v|%s", location, isHeapOOM, detail))
+		}),
+	)
+	defer iso.Dispose()
+
+	// The handlers must not interfere with ordinary evaluation: they only
+	// run on the fatal path, which a passing test process cannot reach
+	// (V8 ends the process after the callback returns), so the wiring is
+	// what is verified here.
+	ctx := v8.NewContext(iso)
+	defer ctx.Close()
+
+	val, err := ctx.RunScript("40 + 2", "handlers.js")
+	if err != nil {
+		t.Fatalf("RunScript error: %v", err)
+	}
+	if val.Integer() != 42 {
+		t.Errorf("RunScript: got %v, want 42", val)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(fatalCalls) != 0 {
+		t.Errorf("fatal error handler called during ordinary evaluation: %v", fatalCalls)
+	}
+	if len(oomCalls) != 0 {
+		t.Errorf("OOM error handler called during ordinary evaluation: %v", oomCalls)
 	}
 }

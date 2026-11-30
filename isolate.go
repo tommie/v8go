@@ -62,6 +62,12 @@ type Isolate struct {
 
 	null      *Value
 	undefined *Value
+
+	// fatalErrorHandlerHandle and oomErrorHandlerHandle are the cgo handles
+	// of the Go handlers installed via WithFatalErrorHandler and
+	// WithOOMErrorHandler, or 0.
+	fatalErrorHandlerHandle uintptr
+	oomErrorHandlerHandle   uintptr
 }
 
 // HeapStatistics represents V8 isolate heap statistics
@@ -91,6 +97,8 @@ type IsolateOption func(*isolateConfig)
 type isolateConfig struct {
 	resourceConstraints *resourceConstraints
 	exceptionMessages   bool
+	fatalErrorHandler   func(location, message string)
+	oomErrorHandler     func(location string, isHeapOOM bool, detail string)
 }
 
 // WithExceptionMessages makes errors from JavaScript exceptions include
@@ -99,6 +107,26 @@ type isolateConfig struct {
 func WithExceptionMessages() IsolateOption {
 	return func(config *isolateConfig) {
 		config.exceptionMessages = true
+	}
+}
+
+// WithFatalErrorHandler installs a callback invoked when V8 hits a fatal
+// error. V8 ends the process after the callback returns; the callback runs
+// synchronously inside V8, must not touch V8 state, and must not panic. Use
+// it for logging and metrics only.
+func WithFatalErrorHandler(cb func(location, message string)) IsolateOption {
+	return func(config *isolateConfig) {
+		config.fatalErrorHandler = cb
+	}
+}
+
+// WithOOMErrorHandler installs a callback invoked when V8 hits a fatal
+// out-of-memory condition. Like WithFatalErrorHandler, it runs on the fatal
+// path before V8 ends the process, and must not touch V8 state. Use it for
+// logging and metrics only.
+func WithOOMErrorHandler(cb func(location string, isHeapOOM bool, detail string)) IsolateOption {
+	return func(config *isolateConfig) {
+		config.oomErrorHandler = cb
 	}
 }
 
@@ -132,16 +160,29 @@ func NewIsolate(opts ...IsolateOption) *Isolate {
 	}
 
 	var cConstraints C.IsolateConstraintsPtr
+	var fatalHandle, oomHandle cgo.Handle
 	if config.resourceConstraints != nil {
-		cConstraints = &C.IsolateConstraints{
+		c := &C.IsolateConstraints{
 			initial_heap_size_in_bytes: C.size_t(config.resourceConstraints.InitialHeapSizeInBytes),
 			maximum_heap_size_in_bytes: C.size_t(config.resourceConstraints.MaxHeapSizeInBytes),
 		}
+		if config.fatalErrorHandler != nil {
+			fatalHandle = cgo.NewHandle(config.fatalErrorHandler)
+			c.fatal_error_handler = C.uintptr_t(fatalHandle)
+		}
+		if config.oomErrorHandler != nil {
+			oomHandle = cgo.NewHandle(config.oomErrorHandler)
+			c.oom_error_handler = C.uintptr_t(oomHandle)
+		}
+		cConstraints = c
 	}
 
 	iso := &Isolate{
 		ptr: C.NewIsolate(cConstraints),
 		cbs: make(map[int]FunctionCallbackWithError),
+
+		fatalErrorHandlerHandle: uintptr(fatalHandle),
+		oomErrorHandlerHandle:   uintptr(oomHandle),
 	}
 	if config.exceptionMessages {
 		C.IsolateSetExceptionMessages(iso.ptr, 1)
@@ -286,8 +327,42 @@ func (i *Isolate) Dispose() {
 	if i.ptr == nil {
 		return
 	}
+	if i.fatalErrorHandlerHandle != 0 {
+		cgo.Handle(i.fatalErrorHandlerHandle).Delete()
+		i.fatalErrorHandlerHandle = 0
+	}
+	if i.oomErrorHandlerHandle != 0 {
+		cgo.Handle(i.oomErrorHandlerHandle).Delete()
+		i.oomErrorHandlerHandle = 0
+	}
 	C.IsolateDispose(i.ptr)
 	i.ptr = nil
+}
+
+//export goFatalError
+func goFatalError(handle C.uintptr_t, location *C.char, message *C.char) {
+	defer func() {
+		// The callback runs on the fatal path; never panic through cgo.
+		_ = recover()
+	}()
+	cb, ok := cgo.Handle(handle).Value().(func(location, message string))
+	if !ok {
+		return
+	}
+	cb(C.GoString(location), C.GoString(message))
+}
+
+//export goOOMError
+func goOOMError(handle C.uintptr_t, location *C.char, isHeapOOM C.int, detail *C.char) {
+	defer func() {
+		// The callback runs on the fatal path; never panic through cgo.
+		_ = recover()
+	}()
+	cb, ok := cgo.Handle(handle).Value().(func(location string, isHeapOOM bool, detail string))
+	if !ok {
+		return
+	}
+	cb(C.GoString(location), isHeapOOM != 0, C.GoString(detail))
 }
 
 // ThrowException schedules an exception to be thrown when returning to

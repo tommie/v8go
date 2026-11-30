@@ -46,6 +46,10 @@ struct IsolateState {
 
   // Whether errors include a serialized exception message.
   bool exception_messages = false;
+
+  // cgo handles of the Go fatal and OOM error handlers, or 0.
+  uintptr_t fatal_error_handler = 0;
+  uintptr_t oom_error_handler = 0;
 };
 
 #define ISOLATE_STATE_SLOT 1
@@ -79,9 +83,45 @@ size_t NearMemoryLimitCallback(void* data,
   return current_heap_limit * 2;
 }
 
+// Bridges a V8 fatal error to a per-isolate Go handler, if one is installed.
+// Runs on the fatal path; V8 aborts the process after the callback returns,
+// so the callback must not touch V8 state, and Go must not panic through cgo.
+void FatalErrorHandlerBridge(const char* location, const char* message) {
+  Isolate* iso = Isolate::TryGetCurrent();
+  if (iso == nullptr) {
+    return;
+  }
+  auto state = static_cast<IsolateState*>(iso->GetData(ISOLATE_STATE_SLOT));
+  if (state == nullptr || state->fatal_error_handler == 0) {
+    return;
+  }
+  goFatalError(state->fatal_error_handler, const_cast<char*>(location),
+               const_cast<char*>(message != nullptr ? message : ""));
+}
+
+// Bridges a V8 out-of-memory error to a per-isolate Go handler, if one is
+// installed. Same constraints as FatalErrorHandlerBridge: V8 aborts the
+// process after the callback returns.
+void OOMErrorHandlerBridge(const char* location, const OOMDetails& details) {
+  Isolate* iso = Isolate::TryGetCurrent();
+  if (iso == nullptr) {
+    return;
+  }
+  auto state = static_cast<IsolateState*>(iso->GetData(ISOLATE_STATE_SLOT));
+  if (state == nullptr || state->oom_error_handler == 0) {
+    return;
+  }
+  goOOMError(
+      state->oom_error_handler, const_cast<char*>(location),
+      details.is_heap_oom ? 1 : 0,
+      const_cast<char*>(details.detail != nullptr ? details.detail : ""));
+}
+
 IsolatePtr NewIsolate(IsolateConstraintsPtr constraints) {
   Isolate::CreateParams params;
   params.array_buffer_allocator = default_allocator;
+  params.fatal_error_callback = FatalErrorHandlerBridge;
+  params.oom_error_callback = OOMErrorHandlerBridge;
 
   if (constraints != nullptr) {
     ResourceConstraints rc;
@@ -99,7 +139,12 @@ IsolatePtr NewIsolate(IsolateConstraintsPtr constraints) {
 
   // Try to catch the OOM condition and stop execution before killing the
   // process
-  iso->SetData(ISOLATE_STATE_SLOT, new IsolateState);
+  auto state = new IsolateState;
+  if (constraints != nullptr) {
+    state->fatal_error_handler = constraints->fatal_error_handler;
+    state->oom_error_handler = constraints->oom_error_handler;
+  }
+  iso->SetData(ISOLATE_STATE_SLOT, state);
   iso->AddNearHeapLimitCallback(NearMemoryLimitCallback, iso);
   // The callback raises the heap limit, so the isolate can be reused
   // after the termination. Without this, the raised limit is kept, and

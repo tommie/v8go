@@ -50,6 +50,9 @@ typedef struct {
 typedef struct {
   size_t initial_heap_size_in_bytes;
   size_t maximum_heap_size_in_bytes;
+  // cgo handles of the Go fatal and OOM error handlers, or 0.
+  uintptr_t fatal_error_handler;
+  uintptr_t oom_error_handler;
 } IsolateConstraints;
 typedef IsolateConstraints* IsolateConstraintsPtr;
 
