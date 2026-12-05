@@ -86,6 +86,8 @@ github.com/tommie/v8go/deps/android_amd64 v0.0.0-20261112083347-f9d7c8453194 h1:
 github.com/tommie/v8go/deps/android_amd64 v0.0.0-20261112083347-f9d7c8453194/go.mod h1:+SU4RWSqMXAx2oR/Gzkyc1YAG6F8SCzttMv3sZkh+qY=
 github.com/tommie/v8go/deps/android_amd64 v0.0.0-20261118085747-494522ab7fba h1:TcrbAbs4tZ0JOFLuAeu+Ay9fHN5ZRrA2yXKcBGdocf8=
 github.com/tommie/v8go/deps/android_amd64 v0.0.0-20261118085747-494522ab7fba/go.mod h1:+SU4RWSqMXAx2oR/Gzkyc1YAG6F8SCzttMv3sZkh+qY=
+github.com/tommie/v8go/deps/android_amd64 v0.0.0-20261205081245-0b015d583a76 h1:wgarJ9+tdN1LoVRsetKtzj1ACvK2mgdNxDUvwZhIvTs=
+github.com/tommie/v8go/deps/android_amd64 v0.0.0-20261205081245-0b015d583a76/go.mod h1:+SU4RWSqMXAx2oR/Gzkyc1YAG6F8SCzttMv3sZkh+qY=
 github.com/tommie/v8go/deps/android_arm64 v0.0.0-20231230100618-7370d03fcda3 h1:J3kwUe2wvmJJKpzLxu0AtpOtxuUcj28USnSw+pG2hu4=
 github.com/tommie/v8go/deps/android_arm64 v0.0.0-20231230100618-7370d03fcda3/go.mod h1:VoiPjUf1OwfkR/KS0D6PLF1axid06DuCptoyTkDKHiI=
 github.com/tommie/v8go/deps/android_arm64 v0.0.0-20231230103237-af527c0f9162 h1:3xZ/z33BeyuORT+e7eJvN07L2SMnx9P9seBWbdBMUno=
@@ -174,6 +176,8 @@ github.com/tommie/v8go/deps/android_arm64 v0.0.0-20261112083347-f9d7c8453194 h1:
 github.com/tommie/v8go/deps/android_arm64 v0.0.0-20261112083347-f9d7c8453194/go.mod h1:cR4ynUc528GmLCLOb3c1iM2d6qZ5DCVHh+eAD7sJDBQ=
 github.com/tommie/v8go/deps/android_arm64 v0.0.0-20261118085747-494522ab7fba h1:Ksfjfj9ko32rbIfAPX4qdt1RKl3TJoFVulIjfQCLaPM=
 github.com/tommie/v8go/deps/android_arm64 v0.0.0-20261118085747-494522ab7fba/go.mod h1:cR4ynUc528GmLCLOb3c1iM2d6qZ5DCVHh+eAD7sJDBQ=
+github.com/tommie/v8go/deps/android_arm64 v0.0.0-20261205081245-0b015d583a76 h1:Zlv1P78k3cHw92WFvd9MRdsJWa5PZ6XsDzpj+O3vLUU=
+github.com/tommie/v8go/deps/android_arm64 v0.0.0-20261205081245-0b015d583a76/go.mod h1:cR4ynUc528GmLCLOb3c1iM2d6qZ5DCVHh+eAD7sJDBQ=
 github.com/tommie/v8go/deps/darwin_amd64 v0.0.0-20231230100618-7370d03fcda3 h1:jrg7Efoq74lZjPHtjJ/ak5FtV/Tp6LRZ8gew9dAR2cg=
 github.com/tommie/v8go/deps/darwin_amd64 v0.0.0-20231230100618-7370d03fcda3/go.mod h1:rnquNHGZ2NABmOB0KxdkoZr2oaECO2XWOcgHqRO7P7Y=
 github.com/tommie/v8go/deps/darwin_amd64 v0.0.0-20231230103237-af527c0f9162 h1:H3iQLbhHo0KVCtxbzgeO9PCRxuU2ZZ3pr7HGCpv/o4c=
@@ -262,6 +266,8 @@ github.com/tommie/v8go/deps/darwin_amd64 v0.0.0-20261112083347-f9d7c8453194 h1:+
 github.com/tommie/v8go/deps/darwin_amd64 v0.0.0-20261112083347-f9d7c8453194/go.mod h1:0qn9w9F7mniTrixPYggJNQQtpAkb9OKY3STy3SSEBi4=
 github.com/tommie/v8go/deps/darwin_amd64 v0.0.0-20261118085747-494522ab7fba h1:9adLcIA7M6kfoXsO8y5B6ERJjJjf+OgmOhZwQUxV/40=
 github.com/tommie/v8go/deps/darwin_amd64 v0.0.0-20261118085747-494522ab7fba/go.mod h1:0qn9w9F7mniTrixPYggJNQQtpAkb9OKY3STy3SSEBi4=
+github.com/tommie/v8go/deps/darwin_amd64 v0.0.0-20261205081245-0b015d583a76 h1:RjfTyAOOeJN+W+5wflSgC4+omxTKfQe1ug+/HuccywI=
+github.com/tommie/v8go/deps/darwin_amd64 v0.0.0-20261205081245-0b015d583a76/go.mod h1:0qn9w9F7mniTrixPYggJNQQtpAkb9OKY3STy3SSEBi4=
 github.com/tommie/v8go/deps/darwin_arm64 v0.0.0-20231230100618-7370d03fcda3 h1:MbaHR6QuRkugLCSInzAAyCggSwmqz+KW3C92LaZNJm8=
 github.com/tommie/v8go/deps/darwin_arm64 v0.0.0-20231230100618-7370d03fcda3/go.mod h1:nXZZ5Y/Nhe0guNiFf66Nfs4ELgYlOsyYx4gD1HnGIeA=
 github.com/tommie/v8go/deps/darwin_arm64 v0.0.0-20231230103237-af527c0f9162 h1:Ittk3R4WqsCusgMcHHPk7xtx7UMMIgU9ASj86vZUf48=
@@ -350,6 +356,8 @@ github.com/tommie/v8go/deps/darwin_arm64 v0.0.0-20261112083347-f9d7c8453194 h1:I
 github.com/tommie/v8go/deps/darwin_arm64 v0.0.0-20261112083347-f9d7c8453194/go.mod h1:bd8hssu+JaGC4mIE9SukKia0TYs5v977mNodhgpJrdo=
 github.com/tommie/v8go/deps/darwin_arm64 v0.0.0-20261118085747-494522ab7fba h1:WYmRY1+LyOXq4q61nfKRp7sNIU/zKNQ09QMq11Xcj+g=
 github.com/tommie/v8go/deps/darwin_arm64 v0.0.0-20261118085747-494522ab7fba/go.mod h1:bd8hssu+JaGC4mIE9SukKia0TYs5v977mNodhgpJrdo=
+github.com/tommie/v8go/deps/darwin_arm64 v0.0.0-20261205081245-0b015d583a76 h1:yTP1mGdRzjjpqxNDUD+p0CzkNI2CiEpbfvBhLa9Lv7I=
+github.com/tommie/v8go/deps/darwin_arm64 v0.0.0-20261205081245-0b015d583a76/go.mod h1:bd8hssu+JaGC4mIE9SukKia0TYs5v977mNodhgpJrdo=
 github.com/tommie/v8go/deps/linux_amd64 v0.0.0-20231230100618-7370d03fcda3 h1:pb6ELR3+XRJmUqDM51gHRg87z6rJvMzm9pJqO86dp+Y=
 github.com/tommie/v8go/deps/linux_amd64 v0.0.0-20231230100618-7370d03fcda3/go.mod h1:x+ZODfvTFg4K3B1cUQEiXWd0BbRxzZbxMR3P79eHc+M=
 github.com/tommie/v8go/deps/linux_amd64 v0.0.0-20231230103237-af527c0f9162 h1:vu1mgaf338otcC5gbX2ydkiAvj8zMb0SVQoK4rONj9M=
@@ -438,6 +446,8 @@ github.com/tommie/v8go/deps/linux_amd64 v0.0.0-20261112083347-f9d7c8453194 h1:AU
 github.com/tommie/v8go/deps/linux_amd64 v0.0.0-20261112083347-f9d7c8453194/go.mod h1:ZKG7g6Rah4/ZRzb07qFrQI/EPSm2PMj1cN/9y4fxgO8=
 github.com/tommie/v8go/deps/linux_amd64 v0.0.0-20261118085747-494522ab7fba h1:m3j6Z66ynRNQeWv8Mo5nQaz2mTDmEezZNFn28Tb/CR4=
 github.com/tommie/v8go/deps/linux_amd64 v0.0.0-20261118085747-494522ab7fba/go.mod h1:ZKG7g6Rah4/ZRzb07qFrQI/EPSm2PMj1cN/9y4fxgO8=
+github.com/tommie/v8go/deps/linux_amd64 v0.0.0-20261205081245-0b015d583a76 h1:JCYTSLuMoYg99Uf/xKzgAxiVcQGP8t1yLEd1mNG0f+o=
+github.com/tommie/v8go/deps/linux_amd64 v0.0.0-20261205081245-0b015d583a76/go.mod h1:ZKG7g6Rah4/ZRzb07qFrQI/EPSm2PMj1cN/9y4fxgO8=
 github.com/tommie/v8go/deps/linux_arm64 v0.0.0-20231230100618-7370d03fcda3 h1:bPfGUlNy2iCPbLOEk5bCXAWQEHn/H7gYSeiVm09dFZg=
 github.com/tommie/v8go/deps/linux_arm64 v0.0.0-20231230100618-7370d03fcda3/go.mod h1:RRqUJUvKTf8jnA3reWNlunWV3Bg3yJSbasm6j6UDBHc=
 github.com/tommie/v8go/deps/linux_arm64 v0.0.0-20231230103237-af527c0f9162 h1:hMa9wyDSpc5anaep3xpP4F8netl0au1YpW5pYOuLH08=
@@ -526,6 +536,8 @@ github.com/tommie/v8go/deps/linux_arm64 v0.0.0-20261112083347-f9d7c8453194 h1:e/
 github.com/tommie/v8go/deps/linux_arm64 v0.0.0-20261112083347-f9d7c8453194/go.mod h1:B/myVnZ82IRgW//OzDnHArcOzW8Yq7FbWnMnYPbZ0Hc=
 github.com/tommie/v8go/deps/linux_arm64 v0.0.0-20261118085747-494522ab7fba h1:FYEd7TgPMq6J+k1yRktEDz0H1g6DMkWXAhwBmcYpqI4=
 github.com/tommie/v8go/deps/linux_arm64 v0.0.0-20261118085747-494522ab7fba/go.mod h1:B/myVnZ82IRgW//OzDnHArcOzW8Yq7FbWnMnYPbZ0Hc=
+github.com/tommie/v8go/deps/linux_arm64 v0.0.0-20261205081245-0b015d583a76 h1:23puWC3h93o/NEqKiJHqym8H+PhiAiKqSwAg3AUTs+w=
+github.com/tommie/v8go/deps/linux_arm64 v0.0.0-20261205081245-0b015d583a76/go.mod h1:B/myVnZ82IRgW//OzDnHArcOzW8Yq7FbWnMnYPbZ0Hc=
 github.com/tommie/v8go/deps/windows_amd64 v0.0.0-20261002113538-9bab41ffd41a h1:NM0jexCKEPFshbadv2vc9slwOQ11e1Zjqth9L0Ww3Ns=
 github.com/tommie/v8go/deps/windows_amd64 v0.0.0-20261002113538-9bab41ffd41a/go.mod h1:vduRdqbEtGMUZRUz8dJ0dJ7XVchLuvdxwgM+W2cKQYQ=
 github.com/tommie/v8go/deps/windows_amd64 v0.0.0-20261007071738-c71fd5eff50d h1:4I3lZ64Crwhf5Be+UPXqq6A8+aW78v5CAcgvliP3qhI=
@@ -546,3 +558,5 @@ github.com/tommie/v8go/deps/windows_amd64 v0.0.0-20261112083347-f9d7c8453194 h1:
 github.com/tommie/v8go/deps/windows_amd64 v0.0.0-20261112083347-f9d7c8453194/go.mod h1:vduRdqbEtGMUZRUz8dJ0dJ7XVchLuvdxwgM+W2cKQYQ=
 github.com/tommie/v8go/deps/windows_amd64 v0.0.0-20261118085747-494522ab7fba h1:iznBFZ/3qrD1wospSQyRPJ712lYs3pdvdrEUwMu289c=
 github.com/tommie/v8go/deps/windows_amd64 v0.0.0-20261118085747-494522ab7fba/go.mod h1:vduRdqbEtGMUZRUz8dJ0dJ7XVchLuvdxwgM+W2cKQYQ=
+github.com/tommie/v8go/deps/windows_amd64 v0.0.0-20261205081245-0b015d583a76 h1:uYGPsHtFbtuX5AsvyQODtLW6BP+EnasC4B4XcZ9tnGI=
+github.com/tommie/v8go/deps/windows_amd64 v0.0.0-20261205081245-0b015d583a76/go.mod h1:vduRdqbEtGMUZRUz8dJ0dJ7XVchLuvdxwgM+W2cKQYQ=
