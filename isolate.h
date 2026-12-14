@@ -63,6 +63,7 @@ extern IsolateHStatistics IsolationGetHeapStatistics(IsolatePtr ptr);
 extern void IsolateLowMemoryNotification(IsolatePtr ptr);
 
 // Sets whether errors include a serialized exception message.
+extern void IsolateSetErrorHandlers(IsolatePtr ptr, uintptr_t handlers);
 extern void IsolateSetExceptionMessages(IsolatePtr ptr, int enabled);
 extern int IsolateExceptionMessages(IsolatePtr ptr);
 

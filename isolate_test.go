@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"os"
+	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
@@ -568,4 +570,40 @@ func TestNewIsolateWithConstraints(t *testing.T) {
 	} else {
 		t.Fatalf("Memory test completed unexpectedly: %v", val)
 	}
+}
+
+func TestOOMErrorHandlerRunsBeforeV8Aborts(t *testing.T) {
+	t.Parallel()
+
+	// V8 aborts the process after the handler returns, so run the crash in
+	// a child process and look for the handler's output.
+	const childEnv = "V8GO_TEST_OOM_CHILD"
+	if os.Getenv(childEnv) == "1" {
+		crashWithHeapOOM()
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestOOMErrorHandlerRunsBeforeV8Aborts$")
+	cmd.Env = append(os.Environ(), childEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("child exited cleanly, want V8 to abort it:\n%s", out)
+	}
+
+	if want := "oom handler: Reached heap limit isHeapOOM=true"; !strings.Contains(string(out), want) {
+		t.Errorf("child output: want %q in:\n%s", want, out)
+	}
+}
+
+// crashWithHeapOOM leaves the heap far over its limit, so the next garbage
+// collection is a fatal heap OOM. See WithResourceConstraints.
+func crashWithHeapOOM() {
+	iso := v8.NewIsolate(
+		v8.WithResourceConstraints(0, 64<<20),
+		v8.WithOOMErrorHandler(func(location string, isHeapOOM bool, detail string) {
+			fmt.Printf("oom handler: %s isHeapOOM=%v\n", location, isHeapOOM)
+		}),
+	)
+	ctx := v8.NewContext(iso)
+	ctx.RunScript(`globalThis.s = "x".repeat(2**29 - 24); s[0]`, "flatten.js")
+	ctx.RunScript(`const b = []; for (let i = 0; i < 1e5; i++) b.push({i})`, "gc.js")
 }

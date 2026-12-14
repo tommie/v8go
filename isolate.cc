@@ -46,6 +46,10 @@ struct IsolateState {
 
   // Whether errors include a serialized exception message.
   bool exception_messages = false;
+
+  // cgo handle of the Go fatal and OOM error handlers, or 0. Set by
+  // IsolateSetErrorHandlers.
+  uintptr_t error_handlers = 0;
 };
 
 #define ISOLATE_STATE_SLOT 1
@@ -79,9 +83,38 @@ size_t NearMemoryLimitCallback(void* data,
   return current_heap_limit * 2;
 }
 
+// Returns the error handlers handle of the isolate entered on this thread, or
+// 0. V8 aborts the process after its fatal and OOM callbacks return, so these
+// callbacks only hand the details to Go for logging.
+uintptr_t CurrentErrorHandlers() {
+  Isolate* iso = Isolate::TryGetCurrent();
+  if (iso == nullptr) {
+    return 0;
+  }
+  auto state = static_cast<IsolateState*>(iso->GetData(ISOLATE_STATE_SLOT));
+  return state == nullptr ? 0 : state->error_handlers;
+}
+
+void OnFatalError(const char* location, const char* message) {
+  if (uintptr_t handlers = CurrentErrorHandlers()) {
+    goFatalError(handlers, const_cast<char*>(location),
+                 const_cast<char*>(message != nullptr ? message : ""));
+  }
+}
+
+void OnOOMError(const char* location, const OOMDetails& details) {
+  if (uintptr_t handlers = CurrentErrorHandlers()) {
+    goOOMError(
+        handlers, const_cast<char*>(location), details.is_heap_oom,
+        const_cast<char*>(details.detail != nullptr ? details.detail : ""));
+  }
+}
+
 IsolatePtr NewIsolate(IsolateConstraintsPtr constraints) {
   Isolate::CreateParams params;
   params.array_buffer_allocator = default_allocator;
+  params.fatal_error_callback = OnFatalError;
+  params.oom_error_callback = OnOOMError;
 
   if (constraints != nullptr) {
     ResourceConstraints rc;
@@ -130,6 +163,11 @@ void IsolateDispose(IsolatePtr iso) {
 
   iso->Dispose();
   delete state;
+}
+
+void IsolateSetErrorHandlers(IsolatePtr iso, uintptr_t handlers) {
+  auto state = static_cast<IsolateState*>(iso->GetData(ISOLATE_STATE_SLOT));
+  state->error_handlers = handlers;
 }
 
 void IsolateSetExceptionMessages(IsolatePtr iso, int enabled) {
