@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+
+## [v0.46.0] - 2026-12-19
+
+### Changed
 - Auto-bumped V8 to 15.9.128.73.
 
 ## [v0.45.0] - 2026-12-05
