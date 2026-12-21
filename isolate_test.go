@@ -569,3 +569,111 @@ func TestNewIsolateWithConstraints(t *testing.T) {
 		t.Fatalf("Memory test completed unexpectedly: %v", val)
 	}
 }
+
+const mib = 1 << 20
+const overBudgetArrayBuffer = "new ArrayBuffer(2 * 1024 * 1024)"
+
+// newBudgetContext returns a context in a new isolate with a 1 MiB
+// ArrayBuffer budget, disposed when the test ends.
+func newBudgetContext(t *testing.T, opts ...v8.IsolateOption) *v8.Context {
+	t.Helper()
+	iso := v8.NewIsolate(append(opts, v8.WithArrayBufferConstraints(mib))...)
+	ctx := v8.NewContext(iso)
+	t.Cleanup(func() {
+		ctx.Close()
+		iso.Dispose()
+	})
+	return ctx
+}
+
+func runRangeError(t *testing.T, ctx *v8.Context, script string) {
+	t.Helper()
+	_, err := ctx.RunScript(script, "budget.js")
+	if err == nil || !strings.Contains(err.Error(), "RangeError") {
+		t.Errorf("RunScript(%q) error: got %v, want a RangeError", script, err)
+	}
+}
+
+func runInteger(t *testing.T, ctx *v8.Context, script string, want int64) {
+	t.Helper()
+	val, err := ctx.RunScript(script, "budget.js")
+	if err != nil {
+		t.Fatalf("RunScript(%q) error: %v", script, err)
+	}
+	if val.Integer() != want {
+		t.Errorf("RunScript(%q): got %v, want %d", script, val, want)
+	}
+}
+
+func TestArrayBufferBudgetRejectsArrayBufferOverBudget(t *testing.T) {
+	t.Parallel()
+	ctx := newBudgetContext(t, v8.WithResourceConstraints(0, 8*mib))
+
+	runRangeError(t, ctx, overBudgetArrayBuffer)
+}
+
+func TestArrayBufferBudgetRejectsTypedArrayOverBudget(t *testing.T) {
+	t.Parallel()
+	ctx := newBudgetContext(t)
+
+	runRangeError(t, ctx, `new Float64Array(256 * 1024)`) // 2 MiB
+}
+
+func TestArrayBufferBudgetAllowsAllocationWithinBudget(t *testing.T) {
+	t.Parallel()
+	ctx := newBudgetContext(t)
+
+	runInteger(t, ctx, `new ArrayBuffer(512 * 1024).byteLength`, mib/2)
+}
+
+func TestArrayBufferBudgetCountsAllLiveBuffers(t *testing.T) {
+	t.Parallel()
+	ctx := newBudgetContext(t)
+
+	// Each buffer fits on its own, but the two together do not.
+	runRangeError(t, ctx, `globalThis.a = new ArrayBuffer(768 * 1024); new ArrayBuffer(768 * 1024)`)
+}
+
+func TestArrayBufferBudgetDoesNotCountGarbageBuffers(t *testing.T) {
+	t.Parallel()
+	ctx := newBudgetContext(t)
+
+	// Each buffer is garbage once the next is created; together they are
+	// well over the budget.
+	runInteger(t, ctx, `for (let i = 0; i < 20; i++) new ArrayBuffer(768 * 1024); 1`, 1)
+}
+
+func TestArrayBufferBudgetAllowsSmallTypedArrayBufferWhenFull(t *testing.T) {
+	t.Parallel()
+	ctx := newBudgetContext(t)
+
+	// V8 keeps a 16-byte TypedArray on its heap and allocates its buffer
+	// only when asked for; failing that allocation would abort the process.
+	runInteger(t, ctx, `globalThis.a = new ArrayBuffer(1024 * 1024); new Uint8Array(16).buffer.byteLength`, 16)
+}
+
+func TestArrayBufferBudgetLeavesIsolateUsableAfterRejection(t *testing.T) {
+	t.Parallel()
+	ctx := newBudgetContext(t)
+	runRangeError(t, ctx, overBudgetArrayBuffer)
+
+	runInteger(t, ctx, `40 + 2`, 42)
+}
+
+func TestArrayBufferBudgetAppliesWithoutResourceConstraints(t *testing.T) {
+	t.Parallel()
+	ctx := newBudgetContext(t)
+
+	runRangeError(t, ctx, overBudgetArrayBuffer)
+}
+
+func TestArrayBufferAllocationSucceedsWithoutBudget(t *testing.T) {
+	t.Parallel()
+	iso := v8.NewIsolate()
+	defer iso.Dispose()
+	ctx := v8.NewContext(iso)
+	defer ctx.Close()
+
+	// This allocation is rejected when the 1 MiB budget is enabled.
+	runInteger(t, ctx, overBudgetArrayBuffer+".byteLength", 2*mib)
+}
