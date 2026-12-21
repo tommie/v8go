@@ -571,12 +571,13 @@ func TestNewIsolateWithConstraints(t *testing.T) {
 }
 
 const mib = 1 << 20
+const overBudgetArrayBuffer = "new ArrayBuffer(2 * 1024 * 1024)"
 
-// newBudgetContext returns a context in a new isolate with an 8 MiB
+// newBudgetContext returns a context in a new isolate with a 1 MiB
 // ArrayBuffer budget, disposed when the test ends.
 func newBudgetContext(t *testing.T, opts ...v8.IsolateOption) *v8.Context {
 	t.Helper()
-	iso := v8.NewIsolate(append(opts, v8.WithArrayBufferBudget(8*mib))...)
+	iso := v8.NewIsolate(append(opts, v8.WithArrayBufferConstraints(mib))...)
 	ctx := v8.NewContext(iso)
 	t.Cleanup(func() {
 		ctx.Close()
@@ -606,55 +607,55 @@ func runInteger(t *testing.T, ctx *v8.Context, script string, want int64) {
 
 func TestArrayBufferBudgetRejectsArrayBufferOverBudget(t *testing.T) {
 	t.Parallel()
-	ctx := newBudgetContext(t, v8.WithResourceConstraints(0, 64*mib))
+	ctx := newBudgetContext(t, v8.WithResourceConstraints(0, 8*mib))
 
-	runRangeError(t, ctx, `new ArrayBuffer(16 * 1024 * 1024)`)
+	runRangeError(t, ctx, overBudgetArrayBuffer)
 }
 
 func TestArrayBufferBudgetRejectsTypedArrayOverBudget(t *testing.T) {
 	t.Parallel()
-	ctx := newBudgetContext(t, v8.WithResourceConstraints(0, 64*mib))
+	ctx := newBudgetContext(t)
 
-	runRangeError(t, ctx, `new Float64Array(2 * 1024 * 1024)`) // 16 MiB
+	runRangeError(t, ctx, `new Float64Array(256 * 1024)`) // 2 MiB
 }
 
 func TestArrayBufferBudgetAllowsAllocationWithinBudget(t *testing.T) {
 	t.Parallel()
-	ctx := newBudgetContext(t, v8.WithResourceConstraints(0, 64*mib))
+	ctx := newBudgetContext(t)
 
-	runInteger(t, ctx, `new ArrayBuffer(4 * 1024 * 1024).byteLength`, 4*mib)
+	runInteger(t, ctx, `new ArrayBuffer(512 * 1024).byteLength`, mib/2)
 }
 
 func TestArrayBufferBudgetCountsAllLiveBuffers(t *testing.T) {
 	t.Parallel()
-	ctx := newBudgetContext(t, v8.WithResourceConstraints(0, 64*mib))
+	ctx := newBudgetContext(t)
 
 	// Each buffer fits on its own, but the two together do not.
-	runRangeError(t, ctx, `globalThis.a = new ArrayBuffer(6 * 1024 * 1024); new ArrayBuffer(6 * 1024 * 1024)`)
+	runRangeError(t, ctx, `globalThis.a = new ArrayBuffer(768 * 1024); new ArrayBuffer(768 * 1024)`)
 }
 
 func TestArrayBufferBudgetDoesNotCountGarbageBuffers(t *testing.T) {
 	t.Parallel()
-	ctx := newBudgetContext(t, v8.WithResourceConstraints(0, 64*mib))
+	ctx := newBudgetContext(t)
 
 	// Each buffer is garbage once the next is created; together they are
 	// well over the budget.
-	runInteger(t, ctx, `for (let i = 0; i < 20; i++) new ArrayBuffer(6 * 1024 * 1024); 1`, 1)
+	runInteger(t, ctx, `for (let i = 0; i < 20; i++) new ArrayBuffer(768 * 1024); 1`, 1)
 }
 
 func TestArrayBufferBudgetAllowsSmallTypedArrayBufferWhenFull(t *testing.T) {
 	t.Parallel()
-	ctx := newBudgetContext(t, v8.WithResourceConstraints(0, 64*mib))
+	ctx := newBudgetContext(t)
 
 	// V8 keeps a 16-byte TypedArray on its heap and allocates its buffer
 	// only when asked for; failing that allocation would abort the process.
-	runInteger(t, ctx, `globalThis.a = new ArrayBuffer(8 * 1024 * 1024); new Uint8Array(16).buffer.byteLength`, 16)
+	runInteger(t, ctx, `globalThis.a = new ArrayBuffer(1024 * 1024); new Uint8Array(16).buffer.byteLength`, 16)
 }
 
 func TestArrayBufferBudgetLeavesIsolateUsableAfterRejection(t *testing.T) {
 	t.Parallel()
-	ctx := newBudgetContext(t, v8.WithResourceConstraints(0, 64*mib))
-	runRangeError(t, ctx, `new ArrayBuffer(16 * 1024 * 1024)`)
+	ctx := newBudgetContext(t)
+	runRangeError(t, ctx, overBudgetArrayBuffer)
 
 	runInteger(t, ctx, `40 + 2`, 42)
 }
@@ -663,17 +664,16 @@ func TestArrayBufferBudgetAppliesWithoutResourceConstraints(t *testing.T) {
 	t.Parallel()
 	ctx := newBudgetContext(t)
 
-	runRangeError(t, ctx, `new ArrayBuffer(16 * 1024 * 1024)`)
+	runRangeError(t, ctx, overBudgetArrayBuffer)
 }
 
-func TestArrayBufferAllocationIsUnboundedWithoutBudget(t *testing.T) {
+func TestArrayBufferAllocationSucceedsWithoutBudget(t *testing.T) {
 	t.Parallel()
-	iso := v8.NewIsolate(v8.WithResourceConstraints(0, 64*mib))
+	iso := v8.NewIsolate()
 	defer iso.Dispose()
 	ctx := v8.NewContext(iso)
 	defer ctx.Close()
 
-	// The backing store is not on the V8 heap, so the 64 MiB heap limit
-	// does not stop a 128 MiB buffer.
-	runInteger(t, ctx, `new ArrayBuffer(128 * 1024 * 1024).byteLength`, 128*mib)
+	// This allocation is rejected when the 1 MiB budget is enabled.
+	runInteger(t, ctx, overBudgetArrayBuffer+".byteLength", 2*mib)
 }

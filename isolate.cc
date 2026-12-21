@@ -51,7 +51,7 @@ struct IsolateState {
   // Whether errors include a serialized exception message.
   bool exception_messages = false;
 
-  // Set by WithArrayBufferBudget; otherwise the isolate uses
+  // Set by WithArrayBufferConstraints; otherwise the isolate uses
   // default_allocator. Must outlive the isolate, which frees its remaining
   // backing stores through it on Dispose.
   std::unique_ptr<ArrayBuffer::Allocator> array_buffer_allocator;
@@ -128,17 +128,27 @@ class BudgetedArrayBufferAllocator : public ArrayBuffer::Allocator {
   // and aborts the process if allocating one's buffer later fails.
   static constexpr size_t kAlwaysAllowedBytes = 64;
 
-  // Adds length to used_, unless that would go over budget.
+  // Counts all reservations, but only larger requests must fit the budget.
   bool Reserve(size_t length) {
-    size_t used = used_.load(std::memory_order_relaxed);
-    do {
-      bool over_budget = length > budget_ || used > budget_ - length;
-      if (over_budget && length > kAlwaysAllowedBytes) {
+    if (length <= kAlwaysAllowedBytes) {
+      used_.fetch_add(length, std::memory_order_relaxed);
+      return true;
+    }
+    if (length > budget_) {
+      return false;
+    }
+
+    const size_t max_used = budget_ - length;
+    for (;;) {
+      size_t used = used_.load(std::memory_order_relaxed);
+      if (used > max_used) {
         return false;
       }
-    } while (!used_.compare_exchange_weak(used, used + length,
-                                          std::memory_order_relaxed));
-    return true;
+      if (used_.compare_exchange_weak(used, used + length,
+                                      std::memory_order_relaxed)) {
+        return true;
+      }
+    }
   }
 
   void Release(size_t length) {
@@ -166,7 +176,7 @@ size_t NearMemoryLimitCallback(void* data,
 
 IsolatePtr NewIsolate(IsolateConstraintsPtr constraints,
                       size_t array_buffer_budget_bytes) {
-  auto state = new IsolateState;
+  auto state = std::make_unique<IsolateState>();
 
   Isolate::CreateParams params;
   params.array_buffer_allocator = default_allocator;
@@ -193,7 +203,7 @@ IsolatePtr NewIsolate(IsolateConstraintsPtr constraints,
 
   // Try to catch the OOM condition and stop execution before killing the
   // process
-  iso->SetData(ISOLATE_STATE_SLOT, state);
+  iso->SetData(ISOLATE_STATE_SLOT, state.release());
   iso->AddNearHeapLimitCallback(NearMemoryLimitCallback, iso);
   // The callback raises the heap limit, so the isolate can be reused
   // after the termination. Without this, the raised limit is kept, and

@@ -117,7 +117,7 @@ func WithResourceConstraints(initialHeapSizeInBytes, maxHeapSizeInBytes uint64) 
 	}
 }
 
-// WithArrayBufferBudget caps the total bytes of live ArrayBuffer and
+// WithArrayBufferConstraints caps the total bytes of live ArrayBuffer and
 // TypedArray backing stores in the isolate. Allocations that would go past
 // the budget fail with a catchable RangeError, after V8 has tried collecting
 // garbage to make room. Zero means no budget. Buffers of 64 bytes or less are
@@ -132,7 +132,7 @@ func WithResourceConstraints(initialHeapSizeInBytes, maxHeapSizeInBytes uint64) 
 // including resizable buffers. WebAssembly memory is reserved by V8 through
 // a separate path and is not counted: with an 8 MiB budget,
 // new WebAssembly.Memory({initial: 16384}) still gets 1 GiB.
-func WithArrayBufferBudget(bytes uint64) IsolateOption {
+func WithArrayBufferConstraints(bytes uint64) IsolateOption {
 	return func(config *isolateConfig) {
 		config.arrayBufferBudget = bytes
 	}
